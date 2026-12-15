@@ -123,6 +123,8 @@
   .cell.selected{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
   .cell.error{color:var(--error);background:var(--error-soft)}
   .cell.error.selected{box-shadow:inset 0 0 0 2px var(--error)}
+  .cell.conflict{outline:2px dashed var(--error);outline-offset:-3px}
+  .cell.conflict:focus-visible{outline:2px dashed var(--error);box-shadow:inset 0 0 0 3px var(--accent)}
   @keyframes pop{from{transform:scale(.72);opacity:.4}to{transform:scale(1);opacity:1}}
   .cell:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--accent)}
   .cell.hint::after,
@@ -399,14 +401,17 @@
 
   var STORAGE_KEY = 'sudoku.v1';
   var MAX_MISTAKES = 3;
+  // rank = geforderte Technikstufe (1 Naked Single, 2 Hidden Single,
+  // 3 Kandidaten-Elimination, 4 ein Probeversuch, 5 mehrere Probeversuche).
+  // Varianten ohne rank werden nur nach Vorgabenzahl erzeugt (Kinder-Modi).
   var VARIANTS = {
     kind4:      { group: 'Kinder',    label: 'Kind 4×4',    size: 4, boxRows: 2, boxCols: 2, givens: 9,  kid: true,  notes: false, showMistakes: false, showTimer: false, strict: false },
     kind6:      { group: 'Kinder',    label: 'Kind 6×6',    size: 6, boxRows: 2, boxCols: 3, givens: 20, kid: true,  notes: true,  showMistakes: false, showTimer: false, strict: false },
-    sehrleicht: { group: 'Klassisch', label: 'Sehr leicht', size: 9, boxRows: 3, boxCols: 3, givens: 50, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: false },
-    leicht:     { group: 'Klassisch', label: 'Leicht',      size: 9, boxRows: 3, boxCols: 3, givens: 40, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: true },
-    mittel:     { group: 'Klassisch', label: 'Mittel',      size: 9, boxRows: 3, boxCols: 3, givens: 34, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: true },
-    schwer:     { group: 'Klassisch', label: 'Schwer',      size: 9, boxRows: 3, boxCols: 3, givens: 29, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: true },
-    extrem:     { group: 'Klassisch', label: 'Extrem',      size: 9, boxRows: 3, boxCols: 3, givens: 25, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: true }
+    sehrleicht: { group: 'Klassisch', label: 'Sehr leicht', size: 9, boxRows: 3, boxCols: 3, givens: 50, rank: 1, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: false },
+    leicht:     { group: 'Klassisch', label: 'Leicht',      size: 9, boxRows: 3, boxCols: 3, givens: 34, rank: 2, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: true },
+    mittel:     { group: 'Klassisch', label: 'Mittel',      size: 9, boxRows: 3, boxCols: 3, givens: 28, rank: 3, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: true },
+    schwer:     { group: 'Klassisch', label: 'Schwer',      size: 9, boxRows: 3, boxCols: 3, givens: 26, rank: 4, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: true },
+    extrem:     { group: 'Klassisch', label: 'Extrem',      size: 9, boxRows: 3, boxCols: 3, givens: 23, rank: 5, kid: false, notes: true,  showMistakes: true,  showTimer: true,  strict: true }
   };
 
   /* ================= Sudoku-Kern ================= */
@@ -489,7 +494,7 @@
     return count;
   }
 
-  function makePuzzle(variant) {
+  function buildPuzzle(variant) {
     var total = variant.size * variant.size;
     var solution = generateSolution(variant.size, variant.boxRows, variant.boxCols);
     var puzzle = solution.slice();
@@ -506,14 +511,286 @@
     return { puzzle: puzzle, solution: solution };
   }
 
+  // Bewertet ein Rätsel über einen logischen Löser:
+  // 1 = nur Naked Singles, 2 = braucht Hidden Singles,
+  // 3 = braucht Kandidaten-Elimination (Paare / Box-Line),
+  // 4 = ein Probeversuch genügt, 5 = mehrere Probeversuche nötig.
+  function gradePuzzle(puzzle, size, boxRows, boxCols) {
+    var total = size * size;
+    var allMask = (1 << (size + 1)) - 2;
+    var unitList = [];
+    var cellUnits = [];
+    var i, r, c;
+    for (i = 0; i < total; i++) cellUnits.push([]);
+
+    function addUnit(cells) {
+      unitList.push(cells);
+      for (var j = 0; j < cells.length; j++) cellUnits[cells[j]].push(cells);
+    }
+    for (r = 0; r < size; r++) {
+      var row = [];
+      for (c = 0; c < size; c++) row.push(r * size + c);
+      addUnit(row);
+    }
+    for (c = 0; c < size; c++) {
+      var col = [];
+      for (r = 0; r < size; r++) col.push(r * size + c);
+      addUnit(col);
+    }
+    for (var br0 = 0; br0 < size; br0 += boxRows) {
+      for (var bc0 = 0; bc0 < size; bc0 += boxCols) {
+        var box = [];
+        for (var dr = 0; dr < boxRows; dr++) {
+          for (var dc = 0; dc < boxCols; dc++) box.push((br0 + dr) * size + bc0 + dc);
+        }
+        addUnit(box);
+      }
+    }
+
+    function bitCount(mask) {
+      var n = 0;
+      while (mask) { mask &= mask - 1; n++; }
+      return n;
+    }
+    function firstValue(mask) {
+      for (var n = 1; n <= size; n++) if (mask & (1 << n)) return n;
+      return 0;
+    }
+    function buildCands(grid) {
+      var cand = new Array(total).fill(0);
+      for (var idx = 0; idx < total; idx++) {
+        if (grid[idx]) { cand[idx] = 1 << grid[idx]; continue; }
+        var used = 0;
+        var us = cellUnits[idx];
+        for (var u = 0; u < us.length; u++) {
+          var unit = us[u];
+          for (var q = 0; q < unit.length; q++) if (grid[unit[q]]) used |= 1 << grid[unit[q]];
+        }
+        cand[idx] = allMask & ~used;
+      }
+      return cand;
+    }
+    function makeState(grid) {
+      var filled = 0;
+      for (var idx = 0; idx < total; idx++) if (grid[idx]) filled++;
+      return { grid: grid, cand: buildCands(grid), filled: filled, level: 0 };
+    }
+    function cloneState(st) {
+      return { grid: st.grid.slice(), cand: st.cand.slice(), filled: st.filled, level: st.level };
+    }
+    function place(st, idx, n) {
+      st.grid[idx] = n;
+      st.cand[idx] = 1 << n;
+      st.filled++;
+      var us = cellUnits[idx];
+      for (var u = 0; u < us.length; u++) {
+        var unit = us[u];
+        for (var q = 0; q < unit.length; q++) {
+          var j = unit[q];
+          if (!st.grid[j]) st.cand[j] &= ~(1 << n);
+        }
+      }
+    }
+
+    // true = gelöst, false = mit diesen Techniken steckengeblieben
+    function logicSolve(st) {
+      for (var guard = 0; guard < 500; guard++) {
+        if (st.filled === total) return true;
+
+        // 1: Naked Single
+        var placed = false;
+        for (var idx = 0; idx < total; idx++) {
+          if (!st.grid[idx] && bitCount(st.cand[idx]) === 1) {
+            place(st, idx, firstValue(st.cand[idx]));
+            if (st.level < 1) st.level = 1;
+            placed = true;
+            break;
+          }
+        }
+        if (placed) continue;
+
+        // 2: Hidden Single
+        for (var uu = 0; uu < unitList.length && !placed; uu++) {
+          var unitH = unitList[uu];
+          for (var n = 1; n <= size && !placed; n++) {
+            var cnt = 0, spot = -1;
+            for (var q = 0; q < unitH.length; q++) {
+              var cidx = unitH[q];
+              if (st.grid[cidx] === n) { cnt = -1; break; }
+              if (!st.grid[cidx] && (st.cand[cidx] & (1 << n))) {
+                cnt++;
+                spot = cidx;
+                if (cnt > 1) break;
+              }
+            }
+            if (cnt === 1) {
+              place(st, spot, n);
+              if (st.level < 2) st.level = 2;
+              placed = true;
+            }
+          }
+        }
+        if (placed) continue;
+
+        // 3a: Naked Pair
+        var changed = false;
+        for (var u2 = 0; u2 < unitList.length && !changed; u2++) {
+          var unitP = unitList[u2];
+          var pairs = [];
+          for (var p = 0; p < unitP.length; p++) {
+            var pid = unitP[p];
+            if (!st.grid[pid] && bitCount(st.cand[pid]) === 2) pairs.push(pid);
+          }
+          for (var a = 0; a < pairs.length && !changed; a++) {
+            for (var b = a + 1; b < pairs.length && !changed; b++) {
+              if (st.cand[pairs[a]] !== st.cand[pairs[b]]) continue;
+              var maskP = st.cand[pairs[a]];
+              for (var q2 = 0; q2 < unitP.length; q2++) {
+                var jp = unitP[q2];
+                if (jp === pairs[a] || jp === pairs[b] || st.grid[jp]) continue;
+                if (st.cand[jp] & maskP) {
+                  st.cand[jp] &= ~maskP;
+                  changed = true;
+                }
+              }
+            }
+          }
+        }
+        if (changed) { if (st.level < 3) st.level = 3; continue; }
+
+        // 3b: Hidden Pair
+        for (var u3 = 0; u3 < unitList.length && !changed; u3++) {
+          var unitQ = unitList[u3];
+          for (var n1 = 1; n1 <= size && !changed; n1++) {
+            var s1 = [];
+            for (var q3 = 0; q3 < unitQ.length; q3++) {
+              var i1 = unitQ[q3];
+              if (!st.grid[i1] && (st.cand[i1] & (1 << n1))) s1.push(i1);
+            }
+            if (s1.length !== 2) continue;
+            for (var n2 = n1 + 1; n2 <= size && !changed; n2++) {
+              var s2 = [];
+              for (var q4 = 0; q4 < unitQ.length; q4++) {
+                var i2 = unitQ[q4];
+                if (!st.grid[i2] && (st.cand[i2] & (1 << n2))) s2.push(i2);
+              }
+              if (s2.length === 2 && s1[0] === s2[0] && s1[1] === s2[1]) {
+                var maskH = (1 << n1) | (1 << n2);
+                if (st.cand[s1[0]] & ~maskH) { st.cand[s1[0]] &= maskH; changed = true; }
+                if (st.cand[s1[1]] & ~maskH) { st.cand[s1[1]] &= maskH; changed = true; }
+              }
+            }
+          }
+        }
+        if (changed) { if (st.level < 3) st.level = 3; continue; }
+
+        // 3c: Pointing / Claiming in einer Box
+        for (var bR = 0; bR < size && !changed; bR += boxRows) {
+          for (var bC = 0; bC < size && !changed; bC += boxCols) {
+            var boxCells = [];
+            for (var dr2 = 0; dr2 < boxRows; dr2++) {
+              for (var dc2 = 0; dc2 < boxCols; dc2++) boxCells.push((bR + dr2) * size + bC + dc2);
+            }
+            for (var np = 1; np <= size && !changed; np++) {
+              var spots = [];
+              for (var q5 = 0; q5 < boxCells.length; q5++) {
+                var ib = boxCells[q5];
+                if (!st.grid[ib] && (st.cand[ib] & (1 << np))) spots.push(ib);
+              }
+              if (spots.length < 2) continue;
+              var rows = {}, cols = {}, rowCount = 0, colCount = 0, onlyRow = -1, onlyCol = -1;
+              for (var q6 = 0; q6 < spots.length; q6++) {
+                var rr = (spots[q6] / size) | 0, cc = spots[q6] % size;
+                if (!rows[rr]) { rows[rr] = true; rowCount++; onlyRow = rr; }
+                if (!cols[cc]) { cols[cc] = true; colCount++; onlyCol = cc; }
+              }
+              if (rowCount === 1) {
+                for (var cx = 0; cx < size; cx++) {
+                  var jr = onlyRow * size + cx;
+                  if (boxCells.indexOf(jr) >= 0 || st.grid[jr]) continue;
+                  if (st.cand[jr] & (1 << np)) { st.cand[jr] &= ~(1 << np); changed = true; }
+                }
+              } else if (colCount === 1) {
+                for (var rx = 0; rx < size; rx++) {
+                  var jc = rx * size + onlyCol;
+                  if (boxCells.indexOf(jc) >= 0 || st.grid[jc]) continue;
+                  if (st.cand[jc] & (1 << np)) { st.cand[jc] &= ~(1 << np); changed = true; }
+                }
+              }
+            }
+          }
+        }
+        if (changed) { if (st.level < 3) st.level = 3; continue; }
+
+        return false;
+      }
+      return false;
+    }
+
+    var root = makeState(puzzle.slice());
+    if (logicSolve(root)) return root.level || 1;
+
+    // Steckengeblieben: Probeversuche zählen.
+    var nodes = 0;
+    var nodeCap = 24;
+    function search(st) {
+      if (logicSolve(st)) return true;
+      var best = -1, bestCount = 99;
+      for (var idx = 0; idx < total; idx++) {
+        if (st.grid[idx]) continue;
+        var cnt = bitCount(st.cand[idx]);
+        if (cnt === 0) return false;
+        if (cnt < bestCount) { best = idx; bestCount = cnt; if (cnt === 2) break; }
+      }
+      if (best === -1) return true;
+      for (var n = 1; n <= size; n++) {
+        if (!(st.cand[best] & (1 << n))) continue;
+        nodes++;
+        if (nodes > nodeCap) return false;
+        var child = cloneState(st);
+        place(child, best, n);
+        if (search(child)) return true;
+      }
+      return false;
+    }
+    if (!search(root)) return 5;
+    return nodes <= 1 ? 4 : 5;
+  }
+
+  function makePuzzle(variant) {
+    if (!variant.rank) return buildPuzzle(variant);
+
+    var attempts = 0;
+    var best = null;
+    var bestDistance = 99;
+    var deadline = Date.now() + 600;
+
+    while (attempts < 80) {
+      attempts++;
+      var made = buildPuzzle(variant);
+      var grade = gradePuzzle(made.puzzle, variant.size, variant.boxRows, variant.boxCols);
+      var distance = Math.abs(grade - variant.rank);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = made;
+      }
+      if (distance === 0) return made;
+      if (Date.now() > deadline) break;
+    }
+    return best;
+  }
+
   /* ================= Zustand ================= */
 
   var state = null;
   var timerId = null;
+  var timerBase = 0;
+  var timerStart = 0;
   var gameTimerId = null;
   var gameRequestSeq = 0;
   var overlayOpen = false;
   var lastFocused = null;
+  var conflictMap = [];
 
   function currentVariant() {
     return VARIANTS[state && state.variant] || VARIANTS.mittel;
@@ -522,6 +799,46 @@
   function blockId(r, c, variant) {
     return Math.floor(r / variant.boxRows) * (variant.size / variant.boxCols) +
       Math.floor(c / variant.boxCols);
+  }
+
+  // Markiert Zellen, deren Zahl in Zeile, Spalte oder Box doppelt vorkommt.
+  function findConflicts(grid, size, boxRows, boxCols) {
+    var total = size * size;
+    var out = new Array(total).fill(false);
+    function scan(cellIdx) {
+      var counts = {};
+      var n = cellIdx.length;
+      var k, v;
+      for (k = 0; k < n; k++) {
+        v = grid[cellIdx[k]];
+        if (v) counts[v] = (counts[v] || 0) + 1;
+      }
+      for (k = 0; k < n; k++) {
+        v = grid[cellIdx[k]];
+        if (v && counts[v] > 1) out[cellIdx[k]] = true;
+      }
+    }
+    var r, c, cellsInUnit;
+    for (r = 0; r < size; r++) {
+      cellsInUnit = [];
+      for (c = 0; c < size; c++) cellsInUnit.push(r * size + c);
+      scan(cellsInUnit);
+    }
+    for (c = 0; c < size; c++) {
+      cellsInUnit = [];
+      for (r = 0; r < size; r++) cellsInUnit.push(r * size + c);
+      scan(cellsInUnit);
+    }
+    for (var br = 0; br < size; br += boxRows) {
+      for (var bc = 0; bc < size; bc += boxCols) {
+        cellsInUnit = [];
+        for (var dr = 0; dr < boxRows; dr++) {
+          for (var dc = 0; dc < boxCols; dc++) cellsInUnit.push((br + dr) * size + bc + dc);
+        }
+        scan(cellsInUnit);
+      }
+    }
+    return out;
   }
 
   function blankState(variantKey, puzzle, solution) {
@@ -654,8 +971,10 @@
     var r = (i / size) | 0, c = i % size;
     var base = 'Zeile ' + (r + 1) + ', Spalte ' + (c + 1);
     var value = state.grid[i];
-    if (state.puzzle[i] !== 0) return base + ', Vorgabe ' + value;
-    if (state.errors[i]) return base + ', falsch: ' + value;
+    var conflict = conflictMap[i];
+    if (state.puzzle[i] !== 0) return base + ', Vorgabe ' + value + (conflict ? ', Konflikt' : '');
+    if (state.errors[i]) return base + ', falsch: ' + value + (conflict ? ', Konflikt' : '');
+    if (conflict) return base + ', Konflikt: ' + value;
     if (state.hints[i]) return base + ', Tipp: ' + value;
     if (value) return base + ', ' + value;
     if (state.notes[i].length) return base + ', leer, Notizen ' + state.notes[i].join(' ');
@@ -686,6 +1005,7 @@
     var selR = sel !== null ? (sel / size) | 0 : -1;
     var selC = sel !== null ? sel % size : -1;
     var selB = sel !== null ? blockId(selR, selC, variant) : -1;
+    conflictMap = findConflicts(state.grid, size, variant.boxRows, variant.boxCols);
 
     for (var i = 0; i < total; i++) {
       var el = cells[i];
@@ -699,6 +1019,7 @@
       else if (v !== 0) cls += ' user';
 
       if (state.errors[i]) cls += ' error';
+      if (conflictMap[i]) cls += ' conflict';
       if (sel === i) cls += ' selected';
       else if (sel !== null && (r === selR || c === selC || b === selB)) cls += ' peer';
       if (selVal && v === selVal && sel !== i) cls += ' same';
@@ -878,6 +1199,8 @@
       state.errors[i] = true;
       state.mistakes++;
       if (state.maxMistakes !== null && state.mistakes >= state.maxMistakes) {
+        syncTimer();
+        stopTimer();
         state.over = true;
         save(); render();
         showOverlay('Game Over', 'Du hast ' + state.maxMistakes + ' Fehler gemacht.', [
@@ -887,6 +1210,7 @@
               state.mistakes = 0;
               hideOverlay();
               save(); render();
+              startTimer();
             } }
         ]);
         return;
@@ -960,8 +1284,9 @@
     for (var i = 0; i < total; i++) {
       if (state.grid[i] !== state.solution[i]) return;
     }
-    state.done = true;
+    syncTimer();
     stopTimer();
+    state.done = true;
     save(); render();
     var text = 'Zeit: ' + fmtTime(state.seconds) + ' · ' + variant.label;
     if (!variant.kid) {
@@ -976,14 +1301,36 @@
 
   /* ================= Timer ================= */
 
+  // Die Zeit wird aus Date.now() berechnet statt pro Intervall zu zählen:
+  // im Hintergrund-Tab drosselt der Browser setInterval, ein Zähler würde
+  // dann zu langsam laufen.
+  function timerElapsed() {
+    return timerBase + Math.max(0, Math.floor((Date.now() - timerStart) / 1000));
+  }
+
+  function tickTimer() {
+    if (!state || state.done || state.over) return;
+    var now = timerElapsed();
+    if (now === state.seconds) return;
+    var prev = state.seconds;
+    state.seconds = now;
+    updateTimer();
+    if (Math.floor(now / 5) !== Math.floor(prev / 5)) save();
+  }
+
   function startTimer() {
     stopTimer();
-    timerId = setInterval(function () {
-      if (!state || state.done || state.over) return;
-      state.seconds++;
-      updateTimer();
-      if (state.seconds % 5 === 0) save();
-    }, 1000);
+    if (!state) return;
+    timerBase = state.seconds;
+    timerStart = Date.now();
+    timerId = setInterval(tickTimer, 250);
+    updateTimer();
+  }
+
+  function syncTimer() {
+    if (timerId === null || !state) return;
+    state.seconds = timerElapsed();
+    updateTimer();
   }
 
   function stopTimer() {
@@ -1106,6 +1453,7 @@
     gameTimerId = setTimeout(function () {
       gameTimerId = null;
       if (requestSeq !== gameRequestSeq) return;
+      stopTimer();
       var variant = VARIANTS[variantKey];
       var made = makePuzzle(variant);
       state = blankState(variantKey, made.puzzle, made.solution);
@@ -1283,7 +1631,7 @@
         showOverlay('Game Over', 'Du hast ' + state.maxMistakes + ' Fehler gemacht.', [
           { label: 'Neues Spiel', primary: true, onClick: function () { startNewGame(state.variant); } },
           { label: 'Weiterspielen', onClick: function () {
-              state.over = false; state.mistakes = 0; hideOverlay(); save(); render();
+              state.over = false; state.mistakes = 0; hideOverlay(); save(); render(); startTimer();
             } }
         ]);
       } else {
