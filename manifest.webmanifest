@@ -1,0 +1,20 @@
+{
+  "name": "Sudokumay",
+  "short_name": "Sudokumay",
+  "description": "Sudoku mit Kinder-Varianten (4×4, 6×6) und klassischen Schwierigkeitsstufen.",
+  "lang": "de",
+  "start_url": "./sudoku.html",
+  "scope": "./",
+  "id": "./sudoku.html",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#eef1f6",
+  "theme_color": "#eef1f6",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
