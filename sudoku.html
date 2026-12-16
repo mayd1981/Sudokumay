@@ -58,7 +58,8 @@
   .app{width:100%;max-width:520px;min-width:0;display:flex;flex-direction:column;gap:14px}
 
   /* ---------- header ---------- */
-  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{min-width:0}
   .brand h1{margin:0;font-size:1.5rem;letter-spacing:-.02em;font-weight:700}
   .brand .sub{font-size:.8rem;color:var(--muted);font-weight:500}
   .stats{display:flex;gap:16px}
@@ -184,6 +185,24 @@
   .win-score .btn{margin-top:8px;width:100%}
   .win-score label{display:block;text-align:left;font-size:.8rem;color:var(--muted);margin:0 0 6px}
   .win-score p[role="alert"]{color:var(--error);font-size:.8rem;margin-top:6px;text-align:left}
+  .bests{display:flex;flex-direction:column;gap:10px;text-align:left}
+  .bests .select{flex:0 0 auto;width:100%}
+  .bests-best{font-size:.85rem;color:var(--muted);margin:0}
+  .bests-empty{font-size:.85rem;color:var(--muted);margin:6px 0;text-align:center}
+  .bests-note{font-size:.8rem;color:var(--muted);margin:0}
+  .bests-note:empty{display:none}
+  .bests-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.85rem;font-variant-numeric:tabular-nums}
+  .bests-table th{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;text-align:left;padding:4px 4px;border-bottom:1px solid var(--line);vertical-align:bottom;overflow-wrap:anywhere;hyphens:auto}
+  .bests-table th:first-child{width:18%}
+  .bests-table th:nth-child(3){width:28%}
+  .bests-table th:nth-child(4){width:24%}
+  .bests-table td{padding:6px 4px;border-bottom:1px solid var(--line);color:var(--text);vertical-align:top}
+  .bests-table tr:last-child td{border-bottom:0}
+  .bests-table th:first-child,.bests-table td:first-child{text-align:right;padding-left:0}
+  .bests-table th:nth-child(3),.bests-table td:nth-child(3),
+  .bests-table th:nth-child(4),.bests-table td:nth-child(4){text-align:right}
+  .bests-table td:nth-child(3),.bests-table td:nth-child(4){white-space:nowrap}
+  .bests-table td:nth-child(2){overflow-wrap:anywhere}
   .spinner{
     width:26px;height:26px;margin:14px auto 0;
     border:3px solid var(--line);
@@ -345,6 +364,7 @@
   <div class="toolbar">
     <select class="select" id="variant" aria-label="Spielvariante"></select>
     <select class="select" id="theme" aria-label="Farbschema"></select>
+    <button class="btn" id="btn-bests"><span class="ico" aria-hidden="true">🏆</span><span class="label">Bestenliste</span></button>
     <button class="btn primary" id="new-game">Neues Spiel</button>
   </div>
 
@@ -371,6 +391,7 @@
   var MAX_MISTAKES = 3;
   var SCORE_VARIANTS = ['sehrleicht', 'leicht', 'mittel', 'schwer', 'extrem'];
   var BESTS_KEY = 'sudoku.bests.v1';
+  var SCORES_KEY = 'sudoku.scores.v1';
   var SCORE_URL = '';
   var GET_TIMEOUT_MS = 6000;
   var POST_TIMEOUT_MS = 8000;
@@ -937,6 +958,7 @@
   var eraseBtn = document.getElementById('btn-erase');
   var newBtn = document.getElementById('new-game');
   var themeSel = document.getElementById('theme');
+  var bestsBtn = document.getElementById('btn-bests');
 
   var cells = [];
   var padButtons = [];
@@ -1182,6 +1204,8 @@
     if (overlay.hidden) return;
     overlay.hidden = true;
     overlayOpen = false;
+    leaderboardOpen = false;
+    leaderboardBody = null;
     overlay.removeAttribute('aria-busy');
     ovBody.innerHTML = '';
     ovCard.classList.remove('wide');
@@ -1290,7 +1314,11 @@
     return fetchJson(SCORE_URL + '?op=board&v=' + encodeURIComponent(variant), { method: 'GET' }, GET_TIMEOUT_MS)
       .then(function (res) {
         if (!res || !res.ok || !Array.isArray(res.list)) throw new Error('bad board');
-        return res.list;
+        return res.list.filter(function (e) {
+          return e && typeof e === 'object' && typeof e.n === 'string' &&
+            typeof e.t === 'number' && isFinite(e.t) &&
+            typeof e.m === 'number' && isFinite(e.m);
+        }).slice(0, 10);
       });
   }
 
@@ -1383,6 +1411,163 @@
         announce('In Bestenliste eingetragen: Platz ' + rank + ' · ' + entry.n);
       }
     }
+    if (leaderboardOpen) {
+      paintLeaderboard();
+      refreshSelectedBoard();
+    }
+  }
+
+  /* ================= Bestenliste: Cache & Ansicht ================= */
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function loadScoreCache() {
+    try {
+      var raw = localStorage.getItem(SCORES_KEY);
+      if (!raw) return {};
+      var d = JSON.parse(raw);
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
+      var out = {};
+      Object.keys(d).forEach(function (k) {
+        if (!isClassicVariant(k)) return;
+        var b = d[k];
+        if (!b || typeof b !== 'object' || !Array.isArray(b.list)) return;
+        var list = [];
+        b.list.forEach(function (e) {
+          if (!e || typeof e !== 'object') return;
+          if (typeof e.n !== 'string') return;
+          if (typeof e.t !== 'number' || !isFinite(e.t) || e.t < 0) return;
+          if (typeof e.m !== 'number' || !isFinite(e.m) || e.m < 0) return;
+          list.push({
+            id: typeof e.id === 'string' ? e.id : '',
+            n: e.n.slice(0, 12),
+            t: e.t,
+            m: e.m,
+            h: typeof e.h === 'number' && isFinite(e.h) ? e.h : 0
+          });
+        });
+        out[k] = { list: list.slice(0, 10), at: typeof b.at === 'number' && isFinite(b.at) ? b.at : 0 };
+      });
+      return out;
+    } catch (e) { return {}; }
+  }
+
+  function saveScoreCache(obj) {
+    try { localStorage.setItem(SCORES_KEY, JSON.stringify(obj)); } catch (e) {}
+  }
+
+  function cachedBoard(variant) {
+    var cache = loadScoreCache();
+    return cache[variant] || null;
+  }
+
+  function storeBoard(variant, list) {
+    var cache = loadScoreCache();
+    cache[variant] = { list: list.slice(0, 10), at: Date.now() };
+    saveScoreCache(cache);
+  }
+
+  var leaderboardOpen = false;
+  var leaderboardVariant = 'mittel';
+  var leaderboardBody = null;
+
+  function paintLeaderboard() {
+    if (!leaderboardBody) return;
+    var v = leaderboardVariant;
+    var label = VARIANTS[v] ? VARIANTS[v].label : v;
+    var best = bestOf(v);
+    var bestEl = leaderboardBody.querySelector('#bests-best');
+    if (bestEl) {
+      bestEl.textContent = best
+        ? 'Deine Bestzeit (dieses Gerät): ' + fmtTime(best.t)
+        : 'Noch keine Bestzeit auf diesem Gerät.';
+    }
+    var wrap = leaderboardBody.querySelector('#bests-table-wrap');
+    if (wrap) {
+      var cached = cachedBoard(v);
+      var list = cached ? cached.list : [];
+      if (!list.length) {
+        wrap.innerHTML = '<p class="bests-empty">Noch keine Einträge – sei der Erste!</p>';
+      } else {
+        var html = '<table class="bests-table"><caption class="sr-only">Bestenliste ' + escapeHtml(label) + '</caption>' +
+          '<thead><tr><th scope="col">Platz</th><th scope="col">Name</th><th scope="col">Zeit</th><th scope="col">Fehler</th></tr></thead><tbody>';
+        for (var i = 0; i < list.length && i < 10; i++) {
+          var e = list[i];
+          html += '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(String(e.n)) + '</td><td>' + fmtTime(e.t) + '</td><td>' + Number(e.m) + '</td></tr>';
+        }
+        html += '</tbody></table>';
+        wrap.innerHTML = html;
+      }
+    }
+    var pend = leaderboardBody.querySelector('#bests-pending');
+    if (pend) {
+      var n = pendingCount();
+      pend.textContent = n > 0 ? (n === 1 ? '1 Ergebnis wartet auf das Senden' : n + ' Ergebnisse warten auf das Senden') : '';
+    }
+  }
+
+  function refreshSelectedBoard() {
+    if (!leaderboardOpen || !leaderboardBody) return;
+    var v = leaderboardVariant;
+    var statusEl = leaderboardBody.querySelector('#bests-status');
+    if (!SCORE_URL) {
+      if (statusEl) statusEl.textContent = 'Bestenliste ist nicht eingerichtet – nur lokale Bestzeiten.';
+      return;
+    }
+    if (statusEl) statusEl.textContent = 'wird aktualisiert …';
+    getBoard(v).then(function (list) {
+      storeBoard(v, list);
+      if (leaderboardOpen && leaderboardVariant === v && leaderboardBody) {
+        paintLeaderboard();
+        var st = leaderboardBody.querySelector('#bests-status');
+        if (st) st.textContent = 'Stand: aktuell';
+      }
+    }, function () {
+      if (leaderboardOpen && leaderboardVariant === v && leaderboardBody) {
+        var st = leaderboardBody.querySelector('#bests-status');
+        if (st) st.textContent = 'Keine Verbindung – nur lokale Bestzeiten.';
+      }
+    });
+  }
+
+  function openLeaderboard(variantKey) {
+    var v = isClassicVariant(variantKey) ? variantKey
+      : (state && isClassicVariant(state.variant) ? state.variant : 'mittel');
+    leaderboardVariant = v;
+    var body = document.createElement('div');
+    body.className = 'bests';
+    body.innerHTML =
+      '<label class="sr-only" for="bests-variant">Variante</label>' +
+      '<select class="select" id="bests-variant" aria-label="Variante"></select>' +
+      '<p class="bests-best" id="bests-best"></p>' +
+      '<div id="bests-table-wrap"></div>' +
+      '<p id="bests-pending" class="bests-note"></p>' +
+      '<p id="bests-status" class="bests-note" role="status"></p>';
+    var sel = body.querySelector('#bests-variant');
+    SCORE_VARIANTS.forEach(function (k) {
+      var opt = document.createElement('option');
+      opt.value = k;
+      opt.textContent = VARIANTS[k].label;
+      sel.appendChild(opt);
+    });
+    sel.value = v;
+    sel.addEventListener('change', function () {
+      leaderboardVariant = sel.value;
+      paintLeaderboard();
+      refreshSelectedBoard();
+    });
+    leaderboardBody = body;
+    leaderboardOpen = true;
+    showOverlay('Bestenliste', '', [
+      { label: 'Schließen', primary: true, onClick: hideOverlay }
+    ], false, body, true);
+    paintLeaderboard();
+    refreshSelectedBoard();
+    flushPending();
   }
 
   function normalizeName(s) {
@@ -1652,9 +1837,6 @@
     renderWinScoreSection();
   }
 
-  function openLeaderboard() {
-    /* wird in Aufgabe 4 gefüllt */
-  }
 
   /* ================= Timer ================= */
 
@@ -1761,6 +1943,7 @@
     statTimeEl.hidden = !variant.showTimer;
     statMistakesEl.hidden = !variant.showMistakes;
     notesBtn.hidden = !variant.notes;
+    bestsBtn.hidden = !!variant.kid;
     footEl.hidden = !!variant.kid;
 
     notesBtn.querySelector('.label').textContent = variant.kid ? 'Merkzettel' : 'Notizen';
@@ -1867,6 +2050,10 @@
 
   newBtn.addEventListener('click', function () {
     requestNewGame(variantSel.value);
+  });
+
+  bestsBtn.addEventListener('click', function () {
+    openLeaderboard(state && state.variant);
   });
 
   variantSel.addEventListener('change', function () {
