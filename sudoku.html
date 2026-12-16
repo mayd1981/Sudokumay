@@ -167,7 +167,21 @@
   }
   .overlay-card h2{margin:0 0 6px;font-size:1.25rem}
   .overlay-card p{margin:0;color:var(--muted);font-size:.9rem;line-height:1.45}
+  .overlay-card.wide{max-width:420px}
+  #ov-body{margin-top:14px}
+  #ov-body:empty{display:none}
   .overlay-actions{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+  .input{
+    width:100%;min-width:0;padding:11px 12px;
+    border:1px solid var(--line);border-radius:11px;
+    background:var(--panel);color:var(--text);
+    font:inherit;font-size:.95rem;
+  }
+  .input:focus-visible{outline:2px solid var(--accent-solid);outline-offset:2px}
+  .win-score{margin-top:4px}
+  .win-score p{margin:6px 0 0;font-size:.85rem;color:var(--muted);line-height:1.45}
+  .win-score .input{margin-top:8px}
+  .win-score .btn{margin-top:8px}
   .spinner{
     width:26px;height:26px;margin:14px auto 0;
     border:3px solid var(--line);
@@ -341,6 +355,7 @@
   <div class="overlay-card">
     <h2 id="ov-title"></h2>
     <p id="ov-text"></p>
+    <div id="ov-body"></div>
     <div class="overlay-actions" id="ov-actions"></div>
   </div>
 </div>
@@ -352,6 +367,8 @@
 
   var STORAGE_KEY = 'sudoku.v1';
   var MAX_MISTAKES = 3;
+  var SCORE_VARIANTS = ['sehrleicht', 'leicht', 'mittel', 'schwer', 'extrem'];
+  var BESTS_KEY = 'sudoku.bests.v1';
   // rank = geforderte Technikstufe (1 Naked Single, 2 Hidden Single,
   // 3 Kandidaten-Elimination, 4 ein Probeversuch, 5 mehrere Probeversuche).
   // Varianten ohne rank werden nur nach Vorgabenzahl erzeugt (Kinder-Modi).
@@ -878,6 +895,9 @@
       seconds: 0,
       done: false,
       over: false,
+      scoreId: newScoreId(),
+      scoreName: null,
+      scoreRank: null,
       history: []
     };
   }
@@ -893,7 +913,9 @@
   var overlay = document.getElementById('overlay');
   var ovTitle = document.getElementById('ov-title');
   var ovText = document.getElementById('ov-text');
+  var ovBody = document.getElementById('ov-body');
   var ovActions = document.getElementById('ov-actions');
+  var ovCard = overlay.querySelector('.overlay-card');
   var variantSel = document.getElementById('variant');
   var statTimeEl = document.getElementById('stat-time');
   var statMistakesEl = document.getElementById('stat-mistakes');
@@ -1101,10 +1123,21 @@
 
   /* ================= Overlay ================= */
 
-  function showOverlay(title, text, buttons, loading) {
+  function overlayFocusables() {
+    var nodes = overlay.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])');
+    return Array.prototype.filter.call(nodes, function (el) {
+      if (el.disabled) return false;
+      return el.getClientRects().length > 0;
+    });
+  }
+
+  function showOverlay(title, text, buttons, loading, bodyEl, wide) {
     ovTitle.textContent = title;
     ovText.textContent = text || '';
     ovText.hidden = !text;
+    ovBody.innerHTML = '';
+    if (bodyEl) ovBody.appendChild(bodyEl);
+    ovCard.classList.toggle('wide', !!wide);
     ovActions.innerHTML = '';
     if (loading) {
       var sp = document.createElement('div');
@@ -1130,7 +1163,9 @@
     overlay.hidden = false;
     requestAnimationFrame(function () {
       if (!overlayOpen) return;
-      if (firstAction) firstAction.focus();
+      if (firstAction) { firstAction.focus(); return; }
+      var focusables = overlayFocusables();
+      if (focusables.length) focusables[0].focus();
       else overlay.focus();
     });
   }
@@ -1140,11 +1175,86 @@
     overlay.hidden = true;
     overlayOpen = false;
     overlay.removeAttribute('aria-busy');
+    ovBody.innerHTML = '';
+    ovCard.classList.remove('wide');
     appEl.removeAttribute('inert');
     var target = lastFocused;
     lastFocused = null;
     if (target && document.contains(target) && typeof target.focus === 'function') target.focus();
     else if (cells[0]) cells[0].focus();
+  }
+
+  /* ================= Bestzeiten ================= */
+
+  function isClassicVariant(key) {
+    return SCORE_VARIANTS.indexOf(key) >= 0;
+  }
+
+  function newScoreId() {
+    var chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    var bytes = null;
+    try {
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+      }
+    } catch (e) { bytes = null; }
+    var out = '';
+    for (var i = 0; i < 16; i++) {
+      var r = bytes ? bytes[i] : Math.floor(Math.random() * 256);
+      out += chars.charAt(r % chars.length);
+    }
+    return out;
+  }
+
+  function hintsUsed() {
+    if (!state || !Array.isArray(state.hints)) return 0;
+    var n = 0;
+    for (var i = 0; i < state.hints.length; i++) if (state.hints[i]) n++;
+    return n;
+  }
+
+  function loadBests() {
+    try {
+      var raw = localStorage.getItem(BESTS_KEY);
+      if (!raw) return {};
+      var d = JSON.parse(raw);
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
+      var out = {};
+      Object.keys(d).forEach(function (k) {
+        var b = d[k];
+        if (!b || typeof b !== 'object') return;
+        if (!isFinite(b.t) || Number(b.t) < 0 || !isFinite(b.m) || Number(b.m) < 0 || !isFinite(b.h) || Number(b.h) < 0) return;
+        out[k] = {
+          t: Number(b.t),
+          m: Number(b.m),
+          h: Number(b.h),
+          date: typeof b.date === 'number' && isFinite(b.date) ? b.date : 0
+        };
+      });
+      return out;
+    } catch (e) { return {}; }
+  }
+
+  function saveBests(obj) {
+    try { localStorage.setItem(BESTS_KEY, JSON.stringify(obj)); } catch (e) {}
+  }
+
+  function bestOf(variant) {
+    var all = loadBests();
+    return all[variant] || null;
+  }
+
+  function recordBest(variant, t, m, h) {
+    var all = loadBests();
+    var cur = all[variant] || null;
+    var improved = !cur || t < cur.t || (t === cur.t && m < cur.m);
+    if (improved) {
+      cur = { t: t, m: m, h: h, date: Date.now() };
+      all[variant] = cur;
+      saveBests(all);
+    }
+    return { best: cur, improved: improved };
   }
 
   /* ================= Spiel-Logik ================= */
@@ -1306,15 +1416,25 @@
     stopTimer();
     state.done = true;
     save(); render();
-    var text = 'Zeit: ' + fmtTime(state.seconds) + ' · ' + variant.label;
-    if (!variant.kid) {
-      text += state.mistakes ? ' · ' + state.mistakes + ' Fehler' : ' · fehlerfrei';
+    showWinOverlay();
+  }
+
+  function showWinOverlay() {
+    var variant = currentVariant();
+    if (!isClassicVariant(state.variant)) {
+      showOverlay('Super gemacht! ⭐', 'Zeit: ' + fmtTime(state.seconds) + ' · ' + variant.label, [
+        { label: 'Neues Spiel', primary: true, onClick: function () { startNewGame(state.variant); } }
+      ]);
+      return;
     }
-    showOverlay(
-      variant.kid ? 'Super gemacht! ⭐' : 'Gelöst! 🎉',
-      text,
-      [{ label: 'Neues Spiel', primary: true, onClick: function () { startNewGame(state.variant); } }]
-    );
+    recordBest(state.variant, state.seconds, state.mistakes, hintsUsed());
+    var text = 'Zeit: ' + fmtTime(state.seconds) + ' · ' + variant.label;
+    text += state.mistakes ? ' · ' + state.mistakes + ' Fehler' : ' · fehlerfrei';
+    var best = bestOf(state.variant);
+    if (best) text += ' · Bestzeit: ' + fmtTime(best.t);
+    showOverlay('Gelöst! 🎉', text, [
+      { label: 'Neues Spiel', primary: true, onClick: function () { startNewGame(state.variant); } }
+    ]);
   }
 
   /* ================= Timer ================= */
@@ -1372,7 +1492,10 @@
         mistakes: state.mistakes,
         seconds: state.seconds,
         done: state.done,
-        over: state.over
+        over: state.over,
+        scoreId: state.scoreId,
+        scoreName: state.scoreName,
+        scoreRank: state.scoreRank
       }));
     } catch (e) { /* Speicher nicht verfügbar */ }
   }
@@ -1397,9 +1520,12 @@
       s.errors = Array.isArray(d.errors) && d.errors.length === total ? d.errors : s.errors;
       s.hints = Array.isArray(d.hints) && d.hints.length === total ? d.hints : s.hints;
       s.mistakes = typeof d.mistakes === 'number' ? d.mistakes : 0;
-      s.seconds = typeof d.seconds === 'number' ? d.seconds : 0;
+      s.seconds = typeof d.seconds === 'number' && isFinite(d.seconds) && d.seconds >= 0 ? d.seconds : 0;
       s.done = !!d.done;
       s.over = !!d.over;
+      s.scoreId = typeof d.scoreId === 'string' && /^[a-z0-9]{4,40}$/.test(d.scoreId) ? d.scoreId : newScoreId();
+      s.scoreName = typeof d.scoreName === 'string' && d.scoreName ? d.scoreName.slice(0, 12) : null;
+      s.scoreRank = typeof d.scoreRank === 'number' && isFinite(d.scoreRank) && d.scoreRank >= 1 ? d.scoreRank : null;
       return s;
     } catch (e) { return null; }
   }
@@ -1536,17 +1662,17 @@
 
   overlay.addEventListener('keydown', function (e) {
     if (e.key !== 'Tab' || !overlayOpen) return;
-    var buttons = ovActions.querySelectorAll('button');
-    if (!buttons.length) {
+    var focusables = overlayFocusables();
+    if (!focusables.length) {
       e.preventDefault();
       overlay.focus();
       return;
     }
-    var first = buttons[0], last = buttons[buttons.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
+    var first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) {
       e.preventDefault();
       last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
+    } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === overlay)) {
       e.preventDefault();
       first.focus();
     }
@@ -1646,9 +1772,7 @@
       variantSel.value = state.variant;
       render();
       if (state.done) {
-        showOverlay(currentVariant().kid ? 'Super gemacht! ⭐' : 'Gelöst! 🎉', 'Zeit: ' + fmtTime(state.seconds), [
-          { label: 'Neues Spiel', primary: true, onClick: function () { startNewGame(state.variant); } }
-        ]);
+        showWinOverlay();
       } else if (state.over) {
         showOverlay('Game Over', 'Du hast ' + state.maxMistakes + ' Fehler gemacht.', [
           { label: 'Neues Spiel', primary: true, onClick: function () { startNewGame(state.variant); } },
