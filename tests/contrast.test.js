@@ -37,13 +37,14 @@ const TEXT = 4.5, UI = 3.0, SURFACE = 1.5, PEER = 1.25;
 const REQUIRED_TOKENS = [
   'bg', 'panel', 'text', 'muted', 'line', 'line-strong', 'accent', 'accent-solid',
   'accent-solid-hover', 'accent-soft', 'peer', 'same', 'error', 'error-soft',
-  'given', 'user', 'hint', 'go-bg', 'go-fg'
+  'given', 'user', 'hint', 'go-bg', 'go-fg', 'same-ink'
 ];
 
 const CHECKS = [
-  // Zustandsflächen: Zeile/Spalte dezent (>=1.25), gleiche Zahl/Auswahl sichtbar (>=1.5)
+  // Zustandsflächen: Zeile/Spalte dezent (>=1.25), gleiche Zahl kraeftig (>=3), Auswahl sichtbar (>=1.5)
   ['peer/panel', 'peer', 'panel', PEER],
-  ['same/panel', 'same', 'panel', SURFACE],
+  ['same/panel', 'same', 'panel', UI],
+  ['same-ink/same', 'same-ink', 'same', TEXT],
   ['accent-soft/panel', 'accent-soft', 'panel', SURFACE],
   ['error-soft/panel', 'error-soft', 'panel', 1.25],
   // Linien / UI-Grenzen
@@ -59,26 +60,21 @@ const CHECKS = [
   // Texte auf Zellen und Flächen
   ['given/panel', 'given', 'panel', TEXT],
   ['given/peer', 'given', 'peer', TEXT],
-  ['given/same', 'given', 'same', TEXT],
   ['given/accent-soft', 'given', 'accent-soft', TEXT],
   ['user/panel', 'user', 'panel', TEXT],
   ['user/peer', 'user', 'peer', TEXT],
-  ['user/same', 'user', 'same', TEXT],
   ['user/accent-soft', 'user', 'accent-soft', TEXT],
   ['user/error-soft', 'user', 'error-soft', TEXT],
   ['hint/panel', 'hint', 'panel', TEXT],
   ['hint/peer', 'hint', 'peer', TEXT],
-  ['hint/same', 'hint', 'same', TEXT],
   ['hint/accent-soft', 'hint', 'accent-soft', TEXT],
   ['error/error-soft', 'error', 'error-soft', TEXT],
   ['text/panel', 'text', 'panel', TEXT],
   ['text/peer', 'text', 'peer', TEXT],
-  ['text/same', 'text', 'same', TEXT],
   ['text/accent-soft', 'text', 'accent-soft', TEXT],
   ['muted/panel', 'muted', 'panel', TEXT],
   ['muted/bg', 'muted', 'bg', TEXT],
   ['muted/peer', 'muted', 'peer', TEXT],
-  ['muted/same', 'muted', 'same', TEXT],
   ['muted/accent-soft', 'muted', 'accent-soft', TEXT],
   ['accent/panel(text)', 'accent', 'panel', TEXT],
   // Grün markierter Auto-Fill-Knopf
@@ -112,7 +108,7 @@ for (const [name, theme] of Object.entries(THEMES)) {
       if (whiteHover < TEXT - 0.05) failures.push('white/accent-solid-hover ' + whiteHover.toFixed(2));
       // Gleiche-Zahlen-Fläche muss sich sichtbar von Zeile/Spalte abheben
       const sameVsPeer = ratio(p.same, p.peer);
-      if (sameVsPeer < 1.12) failures.push('same/peer ' + sameVsPeer.toFixed(2) + ' < 1.12');
+      if (sameVsPeer < 2.2) failures.push('same/peer ' + sameVsPeer.toFixed(2) + ' < 2.2');
       assert.deepEqual(failures, [], name + '/' + mode + ': ' + failures.join('; '));
     });
   }

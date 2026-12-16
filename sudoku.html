@@ -26,7 +26,7 @@
     --accent-solid-hover:#1a45c2;
     --accent-soft:#a9bbf0;
     --peer:#dde5f9;
-    --same:#abbdf1;
+    --same:#7290e7;
     --error:#b3261e;
     --error-soft:#f0d4d2;
     --given:#1b2333;
@@ -35,6 +35,7 @@
     --shadow:0 10px 30px rgba(20,30,60,.10);
     --go-bg:#0e6b36;
     --go-fg:#ffffff;
+    --same-ink:#1b2333;
   }
   /* Weitere Farbschemata werden per JS als Inline-Tokens gesetzt (siehe THEMES). */
 
@@ -111,7 +112,7 @@
   .cell.user{font-weight:500;color:var(--user)}
   .cell.hint{font-weight:600;color:var(--hint)}
   .cell.peer{background:var(--peer)}
-  .cell.same{background:var(--same)}
+  .cell.same{background:var(--same);color:var(--same-ink)}
   .cell.selected{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
   .cell.error{color:var(--error);background:var(--error-soft)}
   .cell.error.selected{box-shadow:inset 0 0 0 2px var(--error)}
@@ -119,6 +120,7 @@
   .cell.conflict:focus-visible{outline:2px dashed var(--error);box-shadow:inset 0 0 0 3px var(--accent)}
   @keyframes pop{from{transform:scale(.72);opacity:.4}to{transform:scale(1);opacity:1}}
   .cell:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--accent)}
+  .cell.same:focus-visible{box-shadow:inset 0 0 0 3px var(--same-ink)}
   .cell.hint::after,
   .cell.error::after{
     position:absolute;top:1px;right:2px;
@@ -128,6 +130,7 @@
     pointer-events:none;
   }
   .cell.hint::after{content:'★';color:var(--hint)}
+  .cell.same.hint::after{color:var(--same-ink)}
   .cell.error::after{content:'✕';color:var(--error)}
 
   .notes{
@@ -142,6 +145,7 @@
     line-height:1;
   }
   .notes span{display:flex;align-items:center;justify-content:center}
+  .cell.same .notes{color:var(--same-ink)}
 
   /* ---------- overlay ---------- */
   .overlay{
@@ -418,41 +422,41 @@
 
   // Farbschemata: semantische Tokens je Theme, jeweils klassisch und Kinder-Modus.
   // Kontraste geprüft (Text >= 4.5:1, Linien/Flaechen >= 3:1).
-      var THEMES = {
+        var THEMES = {
     hell: {
       label: 'Hell', dark: false,
-      classic: { 'bg': '#eef1f6', 'panel': '#ffffff', 'text': '#1b2333', 'muted': '#444c59', 'line': '#7f8797', 'line-strong': '#2c3648', 'accent': '#1d4ed8', 'accent-solid': '#1d4ed8', 'accent-solid-hover': '#1a45c2', 'accent-soft': '#a9bbf0', 'peer': '#dde5f9', 'same': '#abbdf1', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#1b2333', 'user': '#1840b2', 'hint': '#09572f', 'shadow': '0 10px 30px rgba(20,30,60,.10)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' },
-      kid: { 'bg': '#fff4e2', 'panel': '#fffdf7', 'text': '#3a2b1d', 'muted': '#5f4834', 'line': '#a8875e', 'line-strong': '#7f5f3a', 'accent': '#a84f00', 'accent-solid': '#a84f00', 'accent-solid-hover': '#b35400', 'accent-soft': '#deba99', 'peer': '#f1e1cf', 'same': '#dcb793', 'error': '#b3261e', 'error-soft': '#f0d4cd', 'given': '#4a3524', 'user': '#7b3b00', 'hint': '#095830', 'shadow': '0 12px 30px rgba(160,110,50,.16)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' }
+      classic: { 'bg': '#eef1f6', 'panel': '#ffffff', 'text': '#1b2333', 'muted': '#444c59', 'line': '#7f8797', 'line-strong': '#2c3648', 'accent': '#1d4ed8', 'accent-solid': '#1d4ed8', 'accent-solid-hover': '#1a45c2', 'accent-soft': '#a9bbf0', 'peer': '#dde5f9', 'same': '#7290e7', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#1b2333', 'user': '#1840b2', 'hint': '#09572f', 'shadow': '0 10px 30px rgba(20,30,60,.10)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#1b2333' },
+      kid: { 'bg': '#fff4e2', 'panel': '#fffdf7', 'text': '#3a2b1d', 'muted': '#5f4834', 'line': '#a8875e', 'line-strong': '#7f5f3a', 'accent': '#a84f00', 'accent-solid': '#a84f00', 'accent-solid-hover': '#b35400', 'accent-soft': '#deba99', 'peer': '#f1e1cf', 'same': '#c3854c', 'error': '#b3261e', 'error-soft': '#f0d4cd', 'given': '#4a3524', 'user': '#7b3b00', 'hint': '#095830', 'shadow': '0 12px 30px rgba(160,110,50,.16)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#37281b' }
     },
     dunkel: {
       label: 'Dunkel', dark: true,
-      classic: { 'bg': '#0d1220', 'panel': '#151c2c', 'text': '#e7ecf7', 'muted': '#b2bac8', 'line': '#5f6f88', 'line-strong': '#7c8db0', 'accent': '#6ea8ff', 'accent-solid': '#2f6feb', 'accent-solid-hover': '#2a63d8', 'accent-soft': '#324a71', 'peer': '#212f48', 'same': '#31486e', 'error': '#ff6b6b', 'error-soft': '#412b38', 'given': '#e7ecf7', 'user': '#8abcff', 'hint': '#4ade80', 'shadow': '0 10px 30px rgba(0,0,0,.45)', 'go-bg': '#4ade80', 'go-fg': '#08170e' },
-      kid: { 'bg': '#211a14', 'panel': '#2c231a', 'text': '#f6e8d6', 'muted': '#d0c0b0', 'line': '#8a7050', 'line-strong': '#a88e68', 'accent': '#ffb056', 'accent-solid': '#ad580e', 'accent-solid-hover': '#b35400', 'accent-soft': '#664a2b', 'peer': '#433220', 'same': '#64482a', 'error': '#ff8080', 'error-soft': '#50332b', 'given': '#f6e8d6', 'user': '#ffc27a', 'hint': '#6ee7a0', 'shadow': '0 12px 30px rgba(0,0,0,.5)', 'go-bg': '#4ade80', 'go-fg': '#08170e' }
+      classic: { 'bg': '#0d1220', 'panel': '#151c2c', 'text': '#e7ecf7', 'muted': '#b2bac8', 'line': '#5f6f88', 'line-strong': '#7c8db0', 'accent': '#6ea8ff', 'accent-solid': '#2f6feb', 'accent-solid-hover': '#2a63d8', 'accent-soft': '#324a71', 'peer': '#212f48', 'same': '#46689f', 'error': '#ff6b6b', 'error-soft': '#412b38', 'given': '#e7ecf7', 'user': '#8abcff', 'hint': '#4ade80', 'shadow': '0 10px 30px rgba(0,0,0,.45)', 'go-bg': '#4ade80', 'go-fg': '#08170e', 'same-ink': '#e7ecf7' },
+      kid: { 'bg': '#211a14', 'panel': '#2c231a', 'text': '#f6e8d6', 'muted': '#d0c0b0', 'line': '#8a7050', 'line-strong': '#a88e68', 'accent': '#ffb056', 'accent-solid': '#ad580e', 'accent-solid-hover': '#b35400', 'accent-soft': '#664a2b', 'peer': '#433220', 'same': '#906637', 'error': '#ff8080', 'error-soft': '#50332b', 'given': '#f6e8d6', 'user': '#ffc27a', 'hint': '#6ee7a0', 'shadow': '0 12px 30px rgba(0,0,0,.5)', 'go-bg': '#4ade80', 'go-fg': '#08170e', 'same-ink': '#faf2e7' }
     },
     violett: {
       label: 'Violett', dark: false,
-      classic: { 'bg': '#f5f2ff', 'panel': '#ffffff', 'text': '#241a3d', 'muted': '#4f456e', 'line': '#9286b8', 'line-strong': '#4a3a78', 'accent': '#6d28d9', 'accent-solid': '#6d28d9', 'accent-solid-hover': '#5b21b6', 'accent-soft': '#cab1f1', 'peer': '#eae1fa', 'same': '#ccb3f2', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#241a3d', 'user': '#5e22bb', 'hint': '#09572f', 'shadow': '0 10px 30px rgba(60,40,120,.14)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' },
-      kid: { 'bg': '#f7f0ff', 'panel': '#fffaff', 'text': '#2f1e4d', 'muted': '#514369', 'line': '#8d7ab3', 'line-strong': '#5e4a8a', 'accent': '#6d28d9', 'accent-solid': '#6d28d9', 'accent-solid-hover': '#5b21b6', 'accent-soft': '#c9adf1', 'peer': '#eadcfa', 'same': '#cbb0f2', 'error': '#b3261e', 'error-soft': '#f1d4d6', 'given': '#35244f', 'user': '#5b21b6', 'hint': '#09552e', 'shadow': '0 12px 30px rgba(90,60,140,.16)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' }
+      classic: { 'bg': '#f5f2ff', 'panel': '#ffffff', 'text': '#241a3d', 'muted': '#4f456e', 'line': '#9286b8', 'line-strong': '#4a3a78', 'accent': '#6d28d9', 'accent-solid': '#6d28d9', 'accent-solid-hover': '#5b21b6', 'accent-soft': '#cab1f1', 'peer': '#eae1fa', 'same': '#a87fe8', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#241a3d', 'user': '#5e22bb', 'hint': '#09572f', 'shadow': '0 10px 30px rgba(60,40,120,.14)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#241a3d' },
+      kid: { 'bg': '#f7f0ff', 'panel': '#fffaff', 'text': '#2f1e4d', 'muted': '#514369', 'line': '#8d7ab3', 'line-strong': '#5e4a8a', 'accent': '#6d28d9', 'accent-solid': '#6d28d9', 'accent-solid-hover': '#5b21b6', 'accent-soft': '#c9adf1', 'peer': '#eadcfa', 'same': '#a77ce8', 'error': '#b3261e', 'error-soft': '#f1d4d6', 'given': '#35244f', 'user': '#5b21b6', 'hint': '#09552e', 'shadow': '0 12px 30px rgba(90,60,140,.16)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#2f1e4d' }
     },
     ozean: {
       label: 'Ozean', dark: false,
-      classic: { 'bg': '#eaf7fb', 'panel': '#ffffff', 'text': '#0d2b38', 'muted': '#374e59', 'line': '#66909f', 'line-strong': '#16566c', 'accent': '#0c6a83', 'accent-solid': '#0c6a83', 'accent-solid-hover': '#0b5f77', 'accent-soft': '#9cc2cd', 'peer': '#d9e7eb', 'same': '#a0c5ce', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#0d2b38', 'user': '#095266', 'hint': '#09572f', 'shadow': '0 10px 30px rgba(10,70,90,.14)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' },
-      kid: { 'bg': '#eefaff', 'panel': '#fbffff', 'text': '#12333f', 'muted': '#364e59', 'line': '#648f9f', 'line-strong': '#1d6a83', 'accent': '#0c6a83', 'accent-solid': '#0c6a83', 'accent-solid-hover': '#0b5f77', 'accent-soft': '#9ac2cd', 'peer': '#d5e7eb', 'same': '#9dc5ce', 'error': '#b3261e', 'error-soft': '#edd5d3', 'given': '#12333f', 'user': '#095266', 'hint': '#09562f', 'shadow': '0 12px 30px rgba(10,90,110,.15)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' }
+      classic: { 'bg': '#eaf7fb', 'panel': '#ffffff', 'text': '#0d2b38', 'muted': '#374e59', 'line': '#66909f', 'line-strong': '#16566c', 'accent': '#0c6a83', 'accent-solid': '#0c6a83', 'accent-solid-hover': '#0b5f77', 'accent-soft': '#9cc2cd', 'peer': '#d9e7eb', 'same': '#5e9cad', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#0d2b38', 'user': '#095266', 'hint': '#09572f', 'shadow': '0 10px 30px rgba(10,70,90,.14)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#0d2b38' },
+      kid: { 'bg': '#eefaff', 'panel': '#fbffff', 'text': '#12333f', 'muted': '#364e59', 'line': '#648f9f', 'line-strong': '#1d6a83', 'accent': '#0c6a83', 'accent-solid': '#0c6a83', 'accent-solid-hover': '#0b5f77', 'accent-soft': '#9ac2cd', 'peer': '#d5e7eb', 'same': '#5d9cad', 'error': '#b3261e', 'error-soft': '#edd5d3', 'given': '#12333f', 'user': '#095266', 'hint': '#09562f', 'shadow': '0 12px 30px rgba(10,90,110,.15)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#112f3b' }
     },
     wald: {
       label: 'Wald', dark: false,
-      classic: { 'bg': '#edf7ee', 'panel': '#ffffff', 'text': '#12291a', 'muted': '#3a5040', 'line': '#679170', 'line-strong': '#1f5c31', 'accent': '#127236', 'accent-solid': '#127236', 'accent-solid-hover': '#0f6a32', 'accent-soft': '#9ec5ad', 'peer': '#d9e9df', 'same': '#a2c7b0', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#12291a', 'user': '#0e5729', 'hint': '#095263', 'shadow': '0 10px 30px rgba(20,80,40,.14)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' },
-      kid: { 'bg': '#f1fbf0', 'panel': '#fcfffb', 'text': '#16301b', 'muted': '#3b5040', 'line': '#68956f', 'line-strong': '#256b36', 'accent': '#127236', 'accent-solid': '#127236', 'accent-solid-hover': '#0f6a32', 'accent-soft': '#9cc5aa', 'peer': '#d7e9dc', 'same': '#9fc7ad', 'error': '#b3261e', 'error-soft': '#eed5d0', 'given': '#16301b', 'user': '#0c5729', 'hint': '#095263', 'shadow': '0 12px 30px rgba(20,100,50,.15)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' }
+      classic: { 'bg': '#edf7ee', 'panel': '#ffffff', 'text': '#12291a', 'muted': '#3a5040', 'line': '#679170', 'line-strong': '#1f5c31', 'accent': '#127236', 'accent-solid': '#127236', 'accent-solid-hover': '#0f6a32', 'accent-soft': '#9ec5ad', 'peer': '#d9e9df', 'same': '#61a179', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#12291a', 'user': '#0e5729', 'hint': '#095263', 'shadow': '0 10px 30px rgba(20,80,40,.14)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#12291a' },
+      kid: { 'bg': '#f1fbf0', 'panel': '#fcfffb', 'text': '#16301b', 'muted': '#3b5040', 'line': '#68956f', 'line-strong': '#256b36', 'accent': '#127236', 'accent-solid': '#127236', 'accent-solid-hover': '#0f6a32', 'accent-soft': '#9cc5aa', 'peer': '#d7e9dc', 'same': '#5fa077', 'error': '#b3261e', 'error-soft': '#eed5d0', 'given': '#16301b', 'user': '#0c5729', 'hint': '#095263', 'shadow': '0 12px 30px rgba(20,100,50,.15)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#16301b' }
     },
     abendrot: {
       label: 'Abendrot', dark: false,
-      classic: { 'bg': '#fff1ec', 'panel': '#ffffff', 'text': '#3b1d18', 'muted': '#61443c', 'line': '#b07e6a', 'line-strong': '#7e3b2a', 'accent': '#be185d', 'accent-solid': '#be185d', 'accent-solid-hover': '#9d174d', 'accent-soft': '#e8abc4', 'peer': '#f6e0e9', 'same': '#e8afc7', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#3b1d18', 'user': '#931348', 'hint': '#09572f', 'shadow': '0 10px 30px rgba(120,40,40,.14)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' },
-      kid: { 'bg': '#fff3ef', 'panel': '#fffaf8', 'text': '#3b1d18', 'muted': '#5d433c', 'line': '#ad7d73', 'line-strong': '#8a3d33', 'accent': '#be185d', 'accent-solid': '#be185d', 'accent-solid-hover': '#9d174d', 'accent-soft': '#e7a7bf', 'peer': '#f6dbe2', 'same': '#e8abc1', 'error': '#b3261e', 'error-soft': '#f1d4d0', 'given': '#3b1d18', 'user': '#8e1546', 'hint': '#09542e', 'shadow': '0 12px 30px rgba(140,50,60,.15)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff' }
+      classic: { 'bg': '#fff1ec', 'panel': '#ffffff', 'text': '#3b1d18', 'muted': '#61443c', 'line': '#b07e6a', 'line-strong': '#7e3b2a', 'accent': '#be185d', 'accent-solid': '#be185d', 'accent-solid-hover': '#9d174d', 'accent-soft': '#e8abc4', 'peer': '#f6e0e9', 'same': '#d8739d', 'error': '#b3261e', 'error-soft': '#f0d4d2', 'given': '#3b1d18', 'user': '#931348', 'hint': '#09572f', 'shadow': '0 10px 30px rgba(120,40,40,.14)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#3b1d18' },
+      kid: { 'bg': '#fff3ef', 'panel': '#fffaf8', 'text': '#3b1d18', 'muted': '#5d433c', 'line': '#ad7d73', 'line-strong': '#8a3d33', 'accent': '#be185d', 'accent-solid': '#be185d', 'accent-solid-hover': '#9d174d', 'accent-soft': '#e7a7bf', 'peer': '#f6dbe2', 'same': '#d76f99', 'error': '#b3261e', 'error-soft': '#f1d4d0', 'given': '#3b1d18', 'user': '#8e1546', 'hint': '#09542e', 'shadow': '0 12px 30px rgba(140,50,60,.15)', 'go-bg': '#0e6b36', 'go-fg': '#ffffff', 'same-ink': '#3b1d18' }
     },
     mitternacht: {
       label: 'Mitternacht', dark: true,
-      classic: { 'bg': '#0b1024', 'panel': '#151b38', 'text': '#e9edff', 'muted': '#b1b8d7', 'line': '#64719e', 'line-strong': '#98a4d6', 'accent': '#7dd3fc', 'accent-solid': '#5a54e8', 'accent-solid-hover': '#5f5af0', 'accent-soft': '#304b6c', 'peer': '#202e4d', 'same': '#2f4a6a', 'error': '#ff8080', 'error-soft': '#4a3248', 'given': '#e9edff', 'user': '#7dd3fc', 'hint': '#4ade80', 'shadow': '0 10px 30px rgba(0,0,0,.55)', 'go-bg': '#4ade80', 'go-fg': '#08170e' },
-      kid: { 'bg': '#1c1a33', 'panel': '#262342', 'text': '#f0edff', 'muted': '#c7c2e2', 'line': '#7a73a8', 'line-strong': '#b0a8dd', 'accent': '#b8a1ff', 'accent-solid': '#645fe9', 'accent-solid-hover': '#615cf0', 'accent-soft': '#544b7d', 'peer': '#373259', 'same': '#51497a', 'error': '#ff8a8a', 'error-soft': '#4e364f', 'given': '#f0edff', 'user': '#cabdfd', 'hint': '#6ee7a0', 'shadow': '0 12px 30px rgba(0,0,0,.6)', 'go-bg': '#4ade80', 'go-fg': '#08170e' }
+      classic: { 'bg': '#0b1024', 'panel': '#151b38', 'text': '#e9edff', 'muted': '#b1b8d7', 'line': '#64719e', 'line-strong': '#98a4d6', 'accent': '#7dd3fc', 'accent-solid': '#5a54e8', 'accent-solid-hover': '#5f5af0', 'accent-soft': '#304b6c', 'peer': '#202e4d', 'same': '#436c8f', 'error': '#ff8080', 'error-soft': '#4a3248', 'given': '#e9edff', 'user': '#7dd3fc', 'hint': '#4ade80', 'shadow': '0 10px 30px rgba(0,0,0,.55)', 'go-bg': '#4ade80', 'go-fg': '#08170e', 'same-ink': '#e9edff' },
+      kid: { 'bg': '#1c1a33', 'panel': '#262342', 'text': '#f0edff', 'muted': '#c7c2e2', 'line': '#7a73a8', 'line-strong': '#b0a8dd', 'accent': '#b8a1ff', 'accent-solid': '#645fe9', 'accent-solid-hover': '#615cf0', 'accent-soft': '#544b7d', 'peer': '#373259', 'same': '#7567a9', 'error': '#ff8a8a', 'error-soft': '#4e364f', 'given': '#f0edff', 'user': '#cabdfd', 'hint': '#6ee7a0', 'shadow': '0 12px 30px rgba(0,0,0,.6)', 'go-bg': '#4ade80', 'go-fg': '#08170e', 'same-ink': '#f7f5ff' }
     }
   };
 
