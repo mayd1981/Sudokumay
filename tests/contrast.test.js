@@ -33,7 +33,7 @@ function ratio(a, b) {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
-const TEXT = 4.5, UI = 3.0, SURFACE = 1.5;
+const TEXT = 4.5, UI = 3.0, SURFACE = 1.5, PEER = 1.25;
 const REQUIRED_TOKENS = [
   'bg', 'panel', 'text', 'muted', 'line', 'line-strong', 'accent', 'accent-solid',
   'accent-solid-hover', 'accent-soft', 'peer', 'same', 'error', 'error-soft',
@@ -41,8 +41,8 @@ const REQUIRED_TOKENS = [
 ];
 
 const CHECKS = [
-  // Zustandsflächen: moderat, aber sichtbar
-  ['peer/panel', 'peer', 'panel', SURFACE],
+  // Zustandsflächen: Zeile/Spalte dezent (>=1.25), gleiche Zahl/Auswahl sichtbar (>=1.5)
+  ['peer/panel', 'peer', 'panel', PEER],
   ['same/panel', 'same', 'panel', SURFACE],
   ['accent-soft/panel', 'accent-soft', 'panel', SURFACE],
   ['error-soft/panel', 'error-soft', 'panel', 1.25],
