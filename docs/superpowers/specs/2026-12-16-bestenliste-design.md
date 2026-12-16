@@ -17,8 +17,10 @@ nicht stören.
 - Ergebnis nach dem Lösen mit Namen eintragen; Rang wird angezeigt.
 - Offline-/Fehlerfall: Ergebnis wird lokal vorgemerkt und später automatisch
   nachgesendet (idempotent, keine Doppeleinträge).
-- **Kein Hängenbleiben ohne Verbindung:** Netzwerk wartet nie auf das Spiel
-  (harte Timeouts, sofort nutzbare lokale Ansicht, keine offenen Spinner).
+- **Nie warten – echt asynchron:** Kein Teil der Oberfläche wartet auf
+  Netzwerk (kein blockierender Spinner, keine Aktion, die auf eine Antwort
+  wartet; Netzaufrufe laufen ausschließlich im Hintergrund und aktualisieren
+  nur nachträglich).
 - Kein neuer Anbieter: Google Apps Script + Google Sheet (wie Kakoomay).
 
 **Nicht-Ziele**
@@ -84,8 +86,10 @@ Script kann keine Statuscodes setzen); Client wertet `ok` aus.
     „In Bestenliste eintragen“;
   - „Bestenliste“-Button;
   - „Neues Spiel“.
-  - Nach Erfolg: „Platz X · Name“; bei Fehler/Offline: Eintrag in
-    `sudoku.pending.v1` + Hinweis „Offline – wird später gesendet“.
+  - Klick auf „Eintragen“: sofort in `sudoku.pending.v1` vormerken und
+    Anzeige „Wird im Hintergrund gesendet“; Antwort ersetzt den Text später
+    durch „Platz X · Name“ (bzw. „Du stehst schon in der Liste“), sonst
+    bleibt es bei „vorgemerkt“ und die Warteschlange sendet erneut.
   - Jedes Spiel bekommt eine einmalige `scoreId` (`[a-z0-9]{4,40}`, aus
     `crypto.getRandomValues`), damit erneutes Senden keine Doppel erzeugt.
 - **Overlay erweitern:** `showOverlay()` bekommt einen optionalen
@@ -96,39 +100,49 @@ Script kann keine Statuscodes setzen); Client wertet `ok` aus.
   - Varianten-Auswahl (5 klassische, vorausgewählt = aktuelle Variante),
   - Tabelle Top 10: Platz | Name | Zeit | Fehler (mit `<table>`/Caption),
   - „Deine Bestzeit“ aus lokalen Daten,
-  - Statuszeile: laden / „Keine Verbindung – nur lokale Bestzeiten“ /
-    „N Ergebnis(se) warten auf das Senden“,
-  - Abruf per `fetch` mit `AbortController`-Timeout (GET 6 s, POST 8 s),
-    blockiert nie das Spiel; Ergebnis lokal im Speicher gecacht, damit
-    erneutes Öffnen sofort anzeigt und still aktualisiert.
+  - Statuszeile (reiner Text, nicht blockierend): „aktualisiert …“ /
+    „Keine Verbindung – nur lokale Bestzeiten“ / „N Ergebnis(se) warten auf
+    das Senden“,
+  - Abruf per `fetch` mit `AbortController`-Timeout (GET 6 s, POST 8 s) im
+    Hintergrund; Ergebnis lokal gecacht, damit erneutes Öffnen sofort
+    anzeigt und still aktualisiert.
 - **Warteschlange senden:** beim Start, bei `online`-Event und beim Öffnen
   der Bestenliste – nacheinander, Eintrag erst nach `ok`/`duplicate`
   entfernen; bei Netzfehler abbrechen und später erneut versuchen.
 
-## Kein Hängenbleiben ohne Verbindung (verbindlich)
+## Nie warten – echt asynchron (verbindlich)
 
-- **Spiel startet und läuft nie aufs Netzwerk wartend:** Kein `await fetch`
-  im Start-, Render-, Timer- oder Eingabepfad; alle Netzaufrufe laufen
-  asynchron im Hintergrund und aktualisieren nur bei Erfolg.
-- **Harte Timeouts überall:** `fetch` immer mit `AbortController`;
-  Konstanten `GET_TIMEOUT_MS = 6000`, `POST_TIMEOUT_MS = 8000`. Danach gilt
-  der Aufruf als gescheitert – auch wenn das Netz stumm bleibt (Captive
-  Portal, Funkloch), nicht nur wenn `navigator.onLine === false`.
-- **Sieg-Overlay erscheint sofort** (lokal, ohne Spinner): lokale Bestzeit
-  steht sofort da; das Eintragen ist ein optionaler Zusatz. Der Button zeigt
-  während des Sendens „Wird gesendet…“ (deaktiviert) und fällt nach
-  spätestens 8 s automatisch auf „vorgemerkt“ zurück; das Overlay lässt sich
-  jederzeit schließen/„Neues Spiel“ starten, ohne auf das Senden zu warten.
-- **Bestenliste öffnet sofort:** zuerst lokale Bestzeit + zuletzt gecachte
-  globale Liste (falls vorhanden) + Status „Bestenliste wird geladen …“;
-  nach Timeout (6 s) Status „Keine Verbindung – nur lokale Bestzeiten“.
-  Kein Overlay bleibt mit Spinner stehen.
-- **Warteschlange blockiert nichts:** Abarbeiten im Hintergrund, nie zwei
+- **Kein UI-Pfad wartet auf Netz:** Start, Rendern, Timer, Eingabe,
+  Sieg-Overlay, Bestenliste und Dialoge sind vollständig synchron/lokal.
+  Es gibt kein `await fetch` (und kein `.then`-Ketten, die eine Anzeige
+  verzögern) in irgendeinem dieser Pfade. Netzaufrufe werden gestartet und
+  laufen im Hintergrund; ihr Ergebnis ändert nur nachträglich Daten und
+  Text (Rank, Liste, Status).
+- **Optimistisch statt wartend:** Ein Ergebnis wird beim Klick auf
+  „Eintragen“ sofort lokal als vorgemerkt gespeichert und die Oberfläche
+  ist sofort fertig („Wird im Hintergrund gesendet“). Der Button bleibt
+  nicht hängen und sperrt nichts; kommt die Antwort, wird der Text zu
+  „Platz X · Name“; kommt keine, bleibt es bei „vorgemerkt“ und die
+  Warteschlange übernimmt. Kein Spinner, kein `aria-busy` für Netz,
+  keine deaktivierten Bedienelemente, die auf eine Antwort warten.
+- **Harte Timeouts nur für die Hintergrund-Anfrage:** `fetch` immer mit
+  `AbortController`; `GET_TIMEOUT_MS = 6000`, `POST_TIMEOUT_MS = 8000`.
+  Sie begrenzen nur, wie lange ein Hintergrundaufruf offen bleibt – auch
+  bei stumm hängendem Netz (Captive Portal, Funkloch), nicht nur bei
+  `navigator.onLine === false`. Die Oberfläche ist davon unberührt.
+- **Bestenliste öffnet sofort:** Rendern synchron aus lokalen Bestzeiten +
+  zuletzt gecachter globaler Liste (falls vorhanden). Die Aktualisierung
+  läuft danach im Hintergrund und tauscht nur die Tabellenzeilen aus;
+  Status ist reiner Text („aktualisiert …“ → „Keine Verbindung – nur
+  lokale Bestzeiten“). Variante wechseln zeigt sofort den lokalen/cacheten
+  Stand der neuen Variante und stößt den Abruf im Hintergrund an.
+- **Warteschlange strikt entkoppelt:** Abarbeiten im Hintergrund, nie zwei
   Flush-Läufe gleichzeitig, kein Retry-Sturm (nur bei Start, `online`,
-  Öffnen der Bestenliste; ein Fehlschlag beendet den Lauf).
+  Öffnen der Bestenliste; ein Fehlschlag beendet den Lauf). Sie teilt sich
+  keine Zustände mit dem Spiel und kann dieses nie aufhalten.
 - **Offline-Start:** Die PWA lädt aus dem Service-Worker-Cache; fehlende
   Netzverbindung führt nur zu „keine Verbindung“-Hinweisen, nie zu einer
-  hängenden Ansicht.
+  hängenden oder wartenden Ansicht.
 - **Barrierefreiheit/Themes:** alle neuen Flächen nutzen bestehende Tokens
   (keine festen Farben); Kontraste in allen 7 Themes ≥ 4.5:1 für Text;
   Ergebnis/Rang werden über `#live` angesagt; Tastaturbedienung der Dialoge
@@ -150,8 +164,14 @@ Script kann keine Statuscodes setzen); Client wertet `ok` aus.
    - GET fehlschlägt/Timeout → Bestenliste zeigt lokale Bestzeit + Hinweis;
    - **Netz hängt stumm** (Route antwortet nie, `navigator.onLine` bleibt
      true) → Spiel startet, Timer läuft, Sieg-Overlay erscheint sofort;
-     GET/POST brechen nach 6 s / 8 s ab, Status „Keine Verbindung“,
-     Eintrag landet in der Warteschlange, kein Spinner bleibt stehen;
+     „Eintragen“ ist sofort fertig (vorgemerkt), Bestenliste öffnet sofort,
+     Variante wechseln/Neues Spiel/weiter spielen reagieren ohne Verzögerung,
+     während GET/POST offen sind; GET/POST brechen nach 6 s / 8 s ab,
+     Status „Keine Verbindung“, Eintrag bleibt in der Warteschlange, kein
+     Spinner bleibt stehen;
+   - **Langsame Antwort** (Antwort kommt nach 4 s) → Bedienung und Anzeige
+     sind in der Zwischenzeit voll reagierfähig, erst danach erscheinen
+     Rang/Liste;
    - `SCORE_URL` leer → keine Anfragen, alles lokal;
    - Kinder-Varianten: kein Button, kein Eintrag;
    - alle 7 Themes: axe ohne Verstoß, Kontraste geprüft; 320 px & 200 % Zoom.
