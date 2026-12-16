@@ -2103,6 +2103,10 @@
       return;
     }
 
+    // Solange ein Dialog offen ist (z. B. Bestenliste über einem laufenden
+    // Spiel), dürfen Spieltasten das Spielfeld dahinter nicht verändern.
+    if (overlayOpen) return;
+
     var tag = (e.target && e.target.tagName) || '';
     if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
 
