@@ -180,8 +180,10 @@
   .input:focus-visible{outline:2px solid var(--accent-solid);outline-offset:2px}
   .win-score{margin-top:4px}
   .win-score p{margin:6px 0 0;font-size:.85rem;color:var(--muted);line-height:1.45}
-  .win-score .input{margin-top:8px}
-  .win-score .btn{margin-top:8px}
+  .win-score .input{margin-top:0}
+  .win-score .btn{margin-top:8px;width:100%}
+  .win-score label{display:block;text-align:left;font-size:.8rem;color:var(--muted);margin:0 0 6px}
+  .win-score p[role="alert"]{color:var(--error);font-size:.8rem;margin-top:6px;text-align:left}
   .spinner{
     width:26px;height:26px;margin:14px auto 0;
     border:3px solid var(--line);
@@ -369,6 +371,12 @@
   var MAX_MISTAKES = 3;
   var SCORE_VARIANTS = ['sehrleicht', 'leicht', 'mittel', 'schwer', 'extrem'];
   var BESTS_KEY = 'sudoku.bests.v1';
+  var SCORE_URL = '';
+  var GET_TIMEOUT_MS = 6000;
+  var POST_TIMEOUT_MS = 8000;
+  var PENDING_KEY = 'sudoku.pending.v1';
+  var NAME_KEY = 'sudoku.name';
+  var NAME_RE = /^[A-Za-zÄÖÜäöüß0-9 _-]{2,12}$/;
   // rank = geforderte Technikstufe (1 Naked Single, 2 Hidden Single,
   // 3 Kandidaten-Elimination, 4 ein Probeversuch, 5 mehrere Probeversuche).
   // Varianten ohne rank werden nur nach Vorgabenzahl erzeugt (Kinder-Modi).
@@ -1257,6 +1265,208 @@
     return { best: cur, improved: improved };
   }
 
+  /* ================= Bestenliste: Netzwerk & Warteschlange ================= */
+
+  function fetchJson(url, opts, timeoutMs) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
+    var o = {};
+    Object.keys(opts || {}).forEach(function (k) { o[k] = opts[k]; });
+    o.signal = ctrl.signal;
+    o.cache = 'no-store';
+    return fetch(url, o).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function (data) {
+      clearTimeout(timer);
+      return data;
+    }, function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  function getBoard(variant) {
+    return fetchJson(SCORE_URL + '?op=board&v=' + encodeURIComponent(variant), { method: 'GET' }, GET_TIMEOUT_MS)
+      .then(function (res) {
+        if (!res || !res.ok || !Array.isArray(res.list)) throw new Error('bad board');
+        return res.list;
+      });
+  }
+
+  function postScore(entry) {
+    return fetchJson(SCORE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(entry)
+    }, POST_TIMEOUT_MS);
+  }
+
+  function loadPending() {
+    try {
+      var raw = localStorage.getItem(PENDING_KEY);
+      if (!raw) return [];
+      var d = JSON.parse(raw);
+      if (!Array.isArray(d)) return [];
+      var out = [];
+      d.forEach(function (e) {
+        if (!e || typeof e !== 'object') return;
+        if (typeof e.id !== 'string' || !/^[a-z0-9]{4,40}$/.test(e.id)) return;
+        if (!isClassicVariant(e.v)) return;
+        if (typeof e.n !== 'string' || !NAME_RE.test(e.n)) return;
+        if (typeof e.t !== 'number' || !isFinite(e.t)) return;
+        if (typeof e.m !== 'number' || !isFinite(e.m)) return;
+        if (typeof e.h !== 'number' || !isFinite(e.h)) return;
+        out.push({ id: e.id, v: e.v, n: e.n, t: e.t, m: e.m, h: e.h });
+      });
+      return out;
+    } catch (e) { return []; }
+  }
+
+  function savePending(list) {
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+
+  function addPending(entry) {
+    var list = loadPending();
+    for (var i = 0; i < list.length; i++) if (list[i].id === entry.id) return;
+    list.push(entry);
+    savePending(list);
+  }
+
+  function removePending(id) {
+    savePending(loadPending().filter(function (e) { return e.id !== id; }));
+  }
+
+  function pendingCount() {
+    return loadPending().length;
+  }
+
+  var flushing = false;
+
+  function flushPending() {
+    if (flushing || !SCORE_URL) return;
+    if (!loadPending().length) return;
+    flushing = true;
+    function next() {
+      var entry = loadPending()[0];
+      if (!entry) { flushing = false; return; }
+      var req;
+      try { req = postScore(entry); }
+      catch (e) { flushing = false; return; }
+      req.then(function (res) {
+        if (!res || !res.ok) throw new Error('server');
+        removePending(entry.id);
+        onScoreConfirmed(entry, res.rank);
+        next();
+      }).catch(function () {
+        flushing = false;
+      });
+    }
+    next();
+  }
+
+  function updateWinScoreStatus() {
+    var el = document.getElementById('win-score-status');
+    if (!el || !state) return;
+    if (state.scoreRank != null) el.textContent = 'Platz ' + state.scoreRank + ' · ' + state.scoreName;
+    else if (state.scoreName) el.textContent = 'Wird im Hintergrund gesendet …';
+  }
+
+  function onScoreConfirmed(entry, rank) {
+    if (state && state.scoreId === entry.id) {
+      state.scoreName = entry.n;
+      if (typeof rank === 'number' && isFinite(rank)) state.scoreRank = rank;
+      save();
+      updateWinScoreStatus();
+      if (typeof rank === 'number' && isFinite(rank)) {
+        announce('In Bestenliste eingetragen: Platz ' + rank + ' · ' + entry.n);
+      }
+    }
+  }
+
+  function normalizeName(s) {
+    return String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  }
+
+  function isValidName(n) {
+    return NAME_RE.test(n);
+  }
+
+  function readSavedName() {
+    try { return localStorage.getItem(NAME_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function submitScore(rawName) {
+    if (!state || state.scoreName) return;
+    var n = normalizeName(rawName);
+    var msg = document.getElementById('score-msg');
+    var input = document.getElementById('score-name');
+    if (!isValidName(n)) {
+      if (msg) {
+        msg.textContent = 'Bitte 2–12 Zeichen (Buchstaben, Zahlen, Leerzeichen, - _).';
+        msg.hidden = false;
+      }
+      if (input) input.focus();
+      announce('Name ungültig: 2 bis 12 Zeichen');
+      return;
+    }
+    try { localStorage.setItem(NAME_KEY, n); } catch (e) {}
+    state.scoreName = n;
+    state.scoreRank = null;
+    addPending({
+      id: state.scoreId,
+      v: state.variant,
+      n: n,
+      t: state.seconds,
+      m: state.mistakes,
+      h: hintsUsed()
+    });
+    save();
+    renderWinScoreSection();
+    announce('Ergebnis vorgemerkt');
+    flushPending();
+  }
+
+  function renderWinScoreSection() {
+    var host = document.getElementById('win-score-body');
+    if (!host || !state) return;
+    host.innerHTML = '';
+    if (!SCORE_URL) {
+      var info = document.createElement('p');
+      info.textContent = 'Bestenliste ist nicht eingerichtet – Bestzeit nur auf diesem Gerät.';
+      host.appendChild(info);
+      return;
+    }
+    if (state.scoreRank != null) {
+      var done = document.createElement('p');
+      done.id = 'win-score-status';
+      done.textContent = 'Platz ' + state.scoreRank + ' · ' + state.scoreName;
+      host.appendChild(done);
+      return;
+    }
+    if (state.scoreName) {
+      var wait = document.createElement('p');
+      wait.id = 'win-score-status';
+      wait.textContent = 'Wird im Hintergrund gesendet …';
+      host.appendChild(wait);
+      return;
+    }
+    var form = document.createElement('form');
+    form.noValidate = true;
+    form.innerHTML =
+      '<label for="score-name">Name für die Bestenliste (2–12 Zeichen)</label>' +
+      '<input class="input" id="score-name" name="score-name" type="text" maxlength="12" autocomplete="nickname" autocapitalize="words" spellcheck="false" />' +
+      '<button class="btn primary" type="submit">In Bestenliste eintragen</button>' +
+      '<p id="score-msg" role="alert" hidden></p>';
+    form.querySelector('#score-name').value = readSavedName();
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      submitScore(form.querySelector('#score-name').value);
+    });
+    host.appendChild(form);
+  }
+
   /* ================= Spiel-Logik ================= */
 
   function pushHistory() {
@@ -1432,9 +1642,18 @@
     text += state.mistakes ? ' · ' + state.mistakes + ' Fehler' : ' · fehlerfrei';
     var best = bestOf(state.variant);
     if (best) text += ' · Bestzeit: ' + fmtTime(best.t);
+    var bodyEl = document.createElement('div');
+    bodyEl.className = 'win-score';
+    bodyEl.id = 'win-score-body';
     showOverlay('Gelöst! 🎉', text, [
+      { label: 'Bestenliste', onClick: function () { openLeaderboard(state.variant); } },
       { label: 'Neues Spiel', primary: true, onClick: function () { startNewGame(state.variant); } }
-    ]);
+    ], false, bodyEl);
+    renderWinScoreSection();
+  }
+
+  function openLeaderboard() {
+    /* wird in Aufgabe 4 gefüllt */
   }
 
   /* ================= Timer ================= */
@@ -1786,7 +2005,10 @@
     } else {
       startNewGame('mittel');
     }
+    flushPending();
   })();
+
+  window.addEventListener('online', flushPending);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', function () {
