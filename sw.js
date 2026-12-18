@@ -1,7 +1,8 @@
 // Offline-Funktion: Die Dateien des Spiels werden beim ersten Besuch gespeichert.
 // Die Versionsnummer steht nur in version.js. Wird sie erhöht, holt sich jedes Gerät beim nächsten Öffnen die neue Fassung.
 importScripts("version.js");
-const VERSION = "sudokumay-" + self.SUDOKUMAY_VERSION.v;
+const CACHE_PREFIX = "sudokumay-";
+const VERSION = CACHE_PREFIX + self.SUDOKUMAY_VERSION.v;
 const FILES = [
   "./", "./index.html", "./sudoku.html", "./version.js", "./manifest.webmanifest",
   "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png"
@@ -19,7 +20,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.indexOf(CACHE_PREFIX) === 0 && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
